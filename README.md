@@ -4,11 +4,12 @@ A Telegram bot that posts inline-button voting messages to your channel — like
 
 Built with [`python-telegram-bot`](https://github.com/python-telegram-bot/python-telegram-bot).
 
-**Manual only.** There is no scheduler and no auto-send. The `/sendpoll` command is the only way to post a voting message. Render's free tier is kept alive by an external cron pinging the health endpoint (see below).
+**Manual or automatic.** Set `POLL_TIME` (with `POLL_DAY` + `POLL_TIMEZONE`) and the bot posts the voting message automatically once a week; `/sendpoll` remains available as a manual trigger. Automatic sending works on Render's free tier as long as the external cron keeps the health endpoint awake (see below). Missed sends catch up within 6 hours after a restart or cold start.
 
 ## Features
 
 - **`/sendpoll`** — DM the bot privately → posts a voting message with inline buttons to your channel (no commands visible to channel users)
+- **Weekly auto-send** — Set `POLL_TIME=HH:MM` to post automatically on `POLL_DAY`; catches up after restarts/cold starts within 6 hours
 - **Live tally** — The message updates in real time with names of who voted as people tap buttons
 - **`{date}` placeholder** — Auto-replaces with the next occurrence of `POLL_DAY` (default: Tuesday)
 - **Non-anonymous** — Everyone can see who voted for what (like CountMeInBot)
@@ -24,9 +25,10 @@ Flat modules; `python bot.py` is the single entry point.
 | `bot.py` | Slim entry point: load dotenv, configure logging, load config, build the vote store, start the health server, wire PTB handlers, `run_polling` |
 | `config.py` | Environment parsing + validation into a frozen `Config` dataclass (no import-time side effects) |
 | `poll.py` | Pure domain logic: weekday math, `{date}` formatting, vote-text/keyboard building, callback-data parsing |
-| `storage.py` | `VoteStore`: atomic load/save/mutate; preserves the existing on-disk JSON schema |
+| `storage.py` | `VoteStore`: atomic load/save/mutate; preserves the existing on-disk JSON schema; `PollState`: last auto-sent date |
+| `scheduler.py` | `AutoPoller`: minute-check job that sends the poll when due (once per scheduled day, with catch-up grace) |
 | `health.py` | `ThreadingHTTPServer` health endpoint (`GET`/`HEAD`/`OPTIONS`) |
-| `handlers.py` | PTB handler factories (`/start`, `/sendpoll`, vote callback) with injected `Config` + `VoteStore` |
+| `handlers.py` | PTB handlers (`/start`, `/sendpoll`, vote callback) plus shared `post_poll`, with injected `Config` + `VoteStore` |
 
 ## Getting Started
 
@@ -64,14 +66,25 @@ cp .env.example .env
 | `POLL_TIMEZONE` | IANA timezone | `Asia/Singapore` |
 | `POLL_DATE_FORMAT` | strftime format for `{date}` | `%Y-%m-%d` |
 | `POLL_DAY` | Target weekday for `{date}`: `0`=Sun .. `6`=Sat | `2` (Tuesday) |
+| `POLL_TIME` | Local `HH:MM` (24h) to auto-send on `POLL_DAY`; empty = manual only | *(empty)* |
 | `TEMPLATE_MESSAGE` | Optional announcement message sent before the vote | *(empty)* |
 | `TEMPLATE_PARSE_MODE` | Parse mode for template (`HTML` / `MarkdownV2`) | *(empty)* |
 | `BOT_OWNER_IDS` | Comma-separated Telegram user IDs allowed to use `/sendpoll` (empty = anyone) | *(empty)* |
 | `LOG_LEVEL` | Logging level | `INFO` |
 | `PORT` | Health server port | `10000` |
 | `VOTE_STORE_FILE` | Path to the vote store JSON | `vote_store.json` |
+| `POLL_STATE_FILE` | Path to the auto-send state JSON (last sent date) | `poll_state.json` |
 
-> `POLL_TIME` no longer exists — the bot never auto-sends.
+### Auto-send and the Render free tier
+
+When `POLL_TIME` is set, an in-process job checks once a minute and sends the
+poll at the configured weekday/time (the `{date}` placeholder resolves to the
+poll day itself). The last auto-sent date is persisted in `POLL_STATE_FILE`, so
+it won't double-send the same day; if the service was asleep or restarted at
+the target time, it catches up within 6 hours.
+
+Keep the cron ping at **every 10 minutes** — Render free web services sleep
+after ~15 minutes idle, and a sleeping service can't send.
 
 ### Running
 

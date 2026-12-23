@@ -1,7 +1,7 @@
 """Tests for poll.py — pure date/format/keyboard logic."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,11 +11,13 @@ from poll import (
     build_vote_text,
     format_question,
     format_template,
+    is_poll_due,
     next_weekday,
     parse_callback_data,
 )
 
 UTC = ZoneInfo("UTC")
+SGT = ZoneInfo("Asia/Singapore")
 
 
 def test_next_weekday_strictly_after():
@@ -112,6 +114,67 @@ def test_build_keyboard_callback_data():
 
 def test_parse_callback_data_valid():
     assert parse_callback_data("vote_42_1") == (42, 1)
+
+
+def test_format_question_include_today_on_poll_day():
+    tuesday = datetime(2026, 1, 6, 9, 0, tzinfo=UTC)
+    # Default (manual) resolves the NEXT occurrence: next Tuesday.
+    assert format_question("{date}", tuesday, UTC, "%Y-%m-%d", 2) == "2026-01-13"
+    # Auto-send on the poll day resolves to today.
+    assert (
+        format_question(
+            "{date}", tuesday, UTC, "%Y-%m-%d", 2, include_today=True
+        )
+        == "2026-01-06"
+    )
+
+
+def test_format_template_include_today():
+    tuesday = datetime(2026, 1, 6, 9, 0, tzinfo=UTC)
+    assert (
+        format_template("Hi {date}", tuesday, UTC, "%Y-%m-%d", 2, include_today=True)
+        == "Hi 2026-01-06"
+    )
+
+
+def test_is_poll_due_at_and_after_time():
+    nine = time(9, 0)
+    tuesday = date(2026, 1, 6)
+    at_time = datetime(2026, 1, 6, 9, 0, tzinfo=UTC)
+    assert is_poll_due(at_time, UTC, 2, nine, None) is True
+    assert is_poll_due(at_time, UTC, 2, nine, "2026-01-06") is False
+    assert is_poll_due(datetime(2026, 1, 6, 8, 59, tzinfo=UTC), UTC, 2, nine, None) is False
+    assert (
+        is_poll_due(datetime(2026, 1, 6, 14, 59, tzinfo=UTC), UTC, 2, nine, None) is True
+    )
+    # Outside the 6-hour catch-up grace window.
+    assert (
+        is_poll_due(datetime(2026, 1, 6, 15, 1, tzinfo=UTC), UTC, 2, nine, None) is False
+    )
+    # Previous week's send date doesn't block today.
+    assert is_poll_due(at_time, UTC, 2, nine, "2025-12-30") is True
+    assert tuesday.isoformat() == "2026-01-06"
+
+
+def test_is_poll_due_wrong_weekday():
+    nine = time(9, 0)
+    monday = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+    assert is_poll_due(monday, UTC, 2, nine, None) is False
+
+
+def test_is_poll_due_uses_configured_timezone():
+    nine = time(9, 0)
+    # 01:00 UTC Tuesday == 09:00 Tuesday in Singapore.
+    now = datetime(2026, 1, 6, 1, 0, tzinfo=UTC)
+    assert is_poll_due(now, SGT, 2, nine, None) is True
+    assert is_poll_due(now, UTC, 2, nine, None) is False
+
+
+def test_is_poll_due_naive_now_and_custom_grace():
+    nine = time(9, 0)
+    now = datetime(2026, 1, 6, 9, 30)
+    assert is_poll_due(now, UTC, 2, nine, None, grace=timedelta(minutes=30)) is True
+    assert is_poll_due(now, UTC, 2, nine, None, grace=timedelta(minutes=29)) is False
 
 
 def test_parse_callback_data_invalid():

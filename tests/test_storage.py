@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from storage import VoteStore
+from storage import PollState, VoteStore
 
 
 def test_seed_and_question(tmp_path):
@@ -138,3 +138,29 @@ def test_save_is_atomic_no_tmp_leftovers(tmp_path):
     assert leftovers == []
     # Existing file is complete valid JSON after replace.
     json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_poll_state_missing_file_is_empty(tmp_path):
+    state = PollState(tmp_path / "poll_state.json")
+    state.load()
+    assert state.last_sent_date() is None
+
+
+def test_poll_state_round_trip(tmp_path):
+    path = tmp_path / "poll_state.json"
+    state = PollState(path)
+    state.load()
+    state.mark_sent("2026-01-06")
+    assert state.last_sent_date() == "2026-01-06"
+
+    reloaded = PollState(path)
+    reloaded.load()
+    assert reloaded.last_sent_date() == "2026-01-06"
+
+
+def test_poll_state_corrupt_file_ignored(tmp_path):
+    path = tmp_path / "poll_state.json"
+    path.write_text("{ nope", encoding="utf-8")
+    state = PollState(path)
+    state.load()
+    assert state.last_sent_date() is None

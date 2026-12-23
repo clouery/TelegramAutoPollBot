@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 from typing import Mapping
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ DEFAULT_TIMEZONE = "Asia/Singapore"
 DEFAULT_DATE_FORMAT = "%Y-%m-%d"
 DEFAULT_POLL_DAY = 2  # Tuesday (0=Sun..6=Sat)
 DEFAULT_VOTE_STORE_FILE = "vote_store.json"
+DEFAULT_POLL_STATE_FILE = "poll_state.json"
 DEFAULT_PORT = 10000  # Render's default PORT
 
 WEEKDAY_NAMES = (
@@ -51,7 +53,9 @@ class Config:
     template_parse_mode: str | None
     owner_ids: frozenset[int]
     poll_day: int
+    poll_time: time | None
     vote_store_file: Path
+    poll_state_file: Path
     port: int
 
 
@@ -149,7 +153,23 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
             f"POLL_DAY must be between 0 (Sunday) and 6 (Saturday), got {poll_day}."
         )
 
+    poll_time_raw = (env.get("POLL_TIME") or "").strip()
+    poll_time: time | None = None
+    if poll_time_raw:
+        parts = poll_time_raw.split(":")
+        if len(parts) != 2 or any(len(p) != 2 or not p.isdigit() for p in parts):
+            raise ConfigError(
+                f"POLL_TIME must be in HH:MM 24h format (e.g. 09:00), got {poll_time_raw!r}."
+            )
+        hour, minute = int(parts[0]), int(parts[1])
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ConfigError(
+                f"POLL_TIME must be in HH:MM 24h format (e.g. 09:00), got {poll_time_raw!r}."
+            )
+        poll_time = time(hour, minute)
+
     vote_store_file = Path(env.get("VOTE_STORE_FILE") or DEFAULT_VOTE_STORE_FILE)
+    poll_state_file = Path(env.get("POLL_STATE_FILE") or DEFAULT_POLL_STATE_FILE)
 
     port = _parse_port(env.get("PORT") or str(DEFAULT_PORT))
 
@@ -164,6 +184,8 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         template_parse_mode=template_parse_mode,
         owner_ids=frozenset(owner_ids),
         poll_day=poll_day,
+        poll_time=poll_time,
         vote_store_file=vote_store_file,
+        poll_state_file=poll_state_file,
         port=port,
     )

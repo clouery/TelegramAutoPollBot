@@ -34,6 +34,28 @@ MessageRecord = Dict[Union[str, int], Union[str, UserEntry]]
 VoteData = Dict[int, Dict[int, MessageRecord]]
 
 
+def _atomic_write_json(path: Path, payload: object) -> None:
+    """Write *payload* as JSON atomically: temp file, fsync, os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=path.name + ".",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, default=str, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 class VoteStore:
     """Load, mutate, and atomically persist the vote store."""
 
@@ -63,24 +85,7 @@ class VoteStore:
     def save(self) -> None:
         """Atomically write the store: temp file in same dir, fsync, os.replace."""
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(
-                dir=str(self._path.parent),
-                prefix=self._path.name + ".",
-                suffix=".tmp",
-            )
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    json.dump(self._data, handle, default=str, indent=2)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                os.replace(tmp_name, self._path)
-            except Exception:
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
-                raise
+            _atomic_write_json(self._path, self._data)
         except Exception as exc:
             logger.warning("Failed to save vote store to %s: %s", self._path, exc)
 
@@ -178,3 +183,41 @@ class VoteStore:
 
     def to_dict(self) -> dict:
         return copy.deepcopy(self._data)
+
+
+class PollState:
+    """Persisted auto-send bookkeeping: date of the last auto-sent poll.
+
+    Kept in its own JSON file so the vote store schema stays untouched.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = Path(path)
+        self._last_sent_date: str | None = None
+
+    def load(self) -> None:
+        if not self._path.exists():
+            return
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            logger.warning(
+                "Failed to parse poll state %s; assuming no previous auto-send.",
+                self._path,
+            )
+            return
+        if isinstance(raw, dict):
+            value = raw.get("last_auto_sent_date")
+            if isinstance(value, str) or value is None:
+                self._last_sent_date = value
+
+    def last_sent_date(self) -> str | None:
+        return self._last_sent_date
+
+    def mark_sent(self, date_str: str) -> None:
+        """Record *date_str* (ISO YYYY-MM-DD) as auto-sent and persist it."""
+        self._last_sent_date = date_str
+        try:
+            _atomic_write_json(self._path, {"last_auto_sent_date": date_str})
+        except Exception as exc:
+            logger.warning("Failed to save poll state to %s: %s", self._path, exc)

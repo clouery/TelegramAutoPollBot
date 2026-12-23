@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import pytest
 
+from datetime import time
+
 from config import ConfigError, load_config
 
 BASE = {"BOT_TOKEN": "123:abc", "CHAT_ID": "-1001234567890"}
@@ -20,7 +22,9 @@ def test_minimal_config_defaults():
     assert cfg.template_parse_mode is None
     assert cfg.owner_ids == frozenset()
     assert cfg.poll_day == 2  # Tuesday
+    assert cfg.poll_time is None  # manual only by default
     assert cfg.vote_store_file.name == "vote_store.json"
+    assert cfg.poll_state_file.name == "poll_state.json"
     assert cfg.port == 10000  # Render default
 
 
@@ -103,6 +107,21 @@ def test_owner_ids_parsed():
 def test_owner_ids_invalid_raises():
     with pytest.raises(ConfigError, match="BOT_OWNER_IDS"):
         load_config({**BASE, "BOT_OWNER_IDS": "1,abc"})
+
+
+def test_poll_time_parsed():
+    assert load_config({**BASE, "POLL_TIME": "09:05"}).poll_time == time(9, 5)
+    assert load_config({**BASE, "POLL_TIME": " 00:00 "}).poll_time == time(0, 0)
+    assert load_config({**BASE, "POLL_TIME": "23:59"}).poll_time == time(23, 59)
+    assert load_config({**BASE, "POLL_TIME": ""}).poll_time is None
+
+
+@pytest.mark.parametrize(
+    "bad", ["24:00", "09:60", "9", "9am", "-1:00", "09:00:00", "ab:cd", "9:5", "9:05"]
+)
+def test_poll_time_invalid_raises(bad):
+    with pytest.raises(ConfigError, match="POLL_TIME"):
+        load_config({**BASE, "POLL_TIME": bad})
 
 
 def test_port_parsing_and_defensive_fallback():

@@ -5,7 +5,7 @@ an explicit ``now`` so they are deterministic and unit-testable.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -30,13 +30,15 @@ def next_weekday(from_date: date, target_day: int, *, include_today: bool = Fals
     return from_date + timedelta(days=days_ahead)
 
 
-def _target_date(now: datetime, tz: ZoneInfo, poll_day: int) -> date:
+def _target_date(
+    now: datetime, tz: ZoneInfo, poll_day: int, *, include_today: bool = False
+) -> date:
     """Normalise ``now`` to ``tz`` and resolve the target date for ``poll_day``."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=tz)
     else:
         now = now.astimezone(tz)
-    return next_weekday(now, poll_day)
+    return next_weekday(now, poll_day, include_today=include_today)
 
 
 def format_question(
@@ -45,9 +47,15 @@ def format_question(
     tz: ZoneInfo,
     date_format: str,
     poll_day: int,
+    *,
+    include_today: bool = False,
 ) -> str:
-    """Replace ``{date}`` in *question* with the target date for ``poll_day``."""
-    target = _target_date(now, tz, poll_day)
+    """Replace ``{date}`` in *question* with the target date for ``poll_day``.
+
+    When *include_today* is True and ``now`` already falls on ``poll_day``,
+    today's date is used (needed for automatic sends on the poll day).
+    """
+    target = _target_date(now, tz, poll_day, include_today=include_today)
     return question.replace("{date}", target.strftime(date_format))
 
 
@@ -57,12 +65,50 @@ def format_template(
     tz: ZoneInfo,
     date_format: str,
     poll_day: int,
+    *,
+    include_today: bool = False,
 ) -> str | None:
     """Replace ``{date}`` in *template*, or return ``None`` when unset/empty."""
     if not template:
         return None
-    target = _target_date(now, tz, poll_day)
+    target = _target_date(now, tz, poll_day, include_today=include_today)
     return template.replace("{date}", target.strftime(date_format))
+
+
+def weekday_sun0(day: date) -> int:
+    """Return the weekday of *day* using 0=Sunday..6=Saturday."""
+    return (day.weekday() + 1) % 7
+
+
+def is_poll_due(
+    now: datetime,
+    tz: ZoneInfo,
+    poll_day: int,
+    poll_time: time,
+    last_sent_date: str | None,
+    *,
+    grace: timedelta = timedelta(hours=6),
+) -> bool:
+    """Return True when the automatic poll should be sent now.
+
+    Due when, in *tz*: today is *poll_day*, the clock has reached *poll_time*,
+    we are within *grace* of the scheduled moment (catch-up after a restart or
+    cold start), and *last_sent_date* (ISO ``YYYY-MM-DD``) is not today.
+    """
+    if now.tzinfo is None:
+        local = now.replace(tzinfo=tz)
+    else:
+        local = now.astimezone(tz)
+    if weekday_sun0(local) != poll_day:
+        return False
+    if last_sent_date == local.date().isoformat():
+        return False
+    scheduled = local.replace(
+        hour=poll_time.hour, minute=poll_time.minute, second=0, microsecond=0
+    )
+    if local < scheduled:
+        return False
+    return local - scheduled <= grace
 
 
 def build_vote_text(

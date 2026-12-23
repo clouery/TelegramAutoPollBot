@@ -11,7 +11,7 @@ import logging
 from datetime import datetime
 from typing import Awaitable, Callable
 
-from telegram import Update
+from telegram import Bot, Update
 from telegram.ext import ContextTypes
 
 from config import Config, WEEKDAY_NAMES
@@ -79,6 +79,63 @@ async def _notify_owner_sendpoll(
             logger.warning("Failed to notify owner %s: %s", owner_id, exc)
 
 
+async def post_poll(
+    cfg: Config,
+    store: VoteStore,
+    bot: Bot,
+    *,
+    include_today: bool = False,
+    now: datetime | None = None,
+) -> int:
+    """Send the announcement + voting message to the target chat.
+
+    Returns the voting message's id. Shared by ``/sendpoll`` and the automatic
+    scheduler.
+    """
+    if now is None:
+        now = datetime.now(cfg.timezone)
+    question = format_question(
+        cfg.poll_question,
+        now,
+        cfg.timezone,
+        cfg.date_format,
+        cfg.poll_day,
+        include_today=include_today,
+    )
+    template = format_template(
+        cfg.template_message,
+        now,
+        cfg.timezone,
+        cfg.date_format,
+        cfg.poll_day,
+        include_today=include_today,
+    )
+    if template:
+        kwargs: dict = {"chat_id": cfg.chat_id, "text": template}
+        if cfg.template_parse_mode:
+            kwargs["parse_mode"] = cfg.template_parse_mode
+        await bot.send_message(**kwargs)
+
+    initial_text = f"📊 {question}\n\nTap a button below to vote!"
+    # Send first to obtain a message_id, then attach the keyboard.
+    message = await bot.send_message(
+        chat_id=cfg.chat_id,
+        text=initial_text,
+    )
+
+    store.seed(cfg.chat_id, message.message_id, question)
+    store.save()
+
+    keyboard = build_keyboard(cfg.poll_options, message.message_id)
+    await bot.edit_message_text(
+        initial_text,
+        chat_id=cfg.chat_id,
+        message_id=message.message_id,
+        reply_markup=keyboard,
+    )
+    return message.message_id
+
+
 def make_send_poll(cfg: Config, store: VoteStore) -> Handler:
     """Factory for the ``/sendpoll`` handler."""
 
@@ -120,38 +177,8 @@ def make_send_poll(cfg: Config, store: VoteStore) -> Handler:
             await update.message.reply_text("❌ You are not authorized to use this bot.")
             return
 
-        now = datetime.now(cfg.timezone)
-        question = format_question(
-            cfg.poll_question, now, cfg.timezone, cfg.date_format, cfg.poll_day
-        )
         try:
-            template = format_template(
-                cfg.template_message, now, cfg.timezone, cfg.date_format, cfg.poll_day
-            )
-            if template:
-                kwargs: dict = {"chat_id": cfg.chat_id, "text": template}
-                if cfg.template_parse_mode:
-                    kwargs["parse_mode"] = cfg.template_parse_mode
-                await context.bot.send_message(**kwargs)
-
-            initial_text = f"📊 {question}\n\nTap a button below to vote!"
-            # Send first to obtain a message_id, then attach the keyboard.
-            message = await context.bot.send_message(
-                chat_id=cfg.chat_id,
-                text=initial_text,
-            )
-
-            store.seed(cfg.chat_id, message.message_id, question)
-            store.save()
-
-            keyboard = build_keyboard(cfg.poll_options, message.message_id)
-            await context.bot.edit_message_text(
-                initial_text,
-                chat_id=cfg.chat_id,
-                message_id=message.message_id,
-                reply_markup=keyboard,
-            )
-
+            await post_poll(cfg, store, context.bot)
             await update.message.reply_text("✅ Voting message sent to the group!")
         except Exception as exc:  # noqa: BLE001 - log details, reply generically
             logger.error("Voting message failed: %s", exc, exc_info=True)

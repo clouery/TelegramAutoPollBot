@@ -28,6 +28,7 @@ Thumbs.db
 bot.log
 vote_store.json
 vote_store.json.corrupt
+poll_state.json
 
 # Testing
 .pytest_cache/
