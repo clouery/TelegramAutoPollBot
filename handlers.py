@@ -41,7 +41,8 @@ def make_start(cfg: Config) -> Handler:
             f"🤖 Poll Bot is running!\n\n"
             f"Send /sendpoll to post this poll to the group:\n"
             f"❓ <b>{example_question}</b>\n"
-            f"📋 Options: {', '.join(cfg.poll_options)}",
+            f"📋 Options: {', '.join(cfg.poll_options)}\n\n"
+            f"Use /test to preview the poll here in private.",
             parse_mode="HTML",
         )
 
@@ -86,12 +87,14 @@ async def post_poll(
     *,
     include_today: bool = False,
     now: datetime | None = None,
+    chat_id: int | None = None,
 ) -> int:
-    """Send the announcement + voting message to the target chat.
+    """Send the announcement + voting message to *chat_id* (default: channel).
 
-    Returns the voting message's id. Shared by ``/sendpoll`` and the automatic
-    scheduler.
+    Returns the voting message's id. Shared by ``/sendpoll``, ``/test`` and
+    the automatic scheduler.
     """
+    target_chat = cfg.chat_id if chat_id is None else chat_id
     if now is None:
         now = datetime.now(cfg.timezone)
     question = format_question(
@@ -111,7 +114,7 @@ async def post_poll(
         include_today=include_today,
     )
     if template:
-        kwargs: dict = {"chat_id": cfg.chat_id, "text": template}
+        kwargs: dict = {"chat_id": target_chat, "text": template}
         if cfg.template_parse_mode:
             kwargs["parse_mode"] = cfg.template_parse_mode
         await bot.send_message(**kwargs)
@@ -119,17 +122,17 @@ async def post_poll(
     initial_text = f"📊 {question}\n\nTap a button below to vote!"
     # Send first to obtain a message_id, then attach the keyboard.
     message = await bot.send_message(
-        chat_id=cfg.chat_id,
+        chat_id=target_chat,
         text=initial_text,
     )
 
-    store.seed(cfg.chat_id, message.message_id, question)
+    store.seed(target_chat, message.message_id, question)
     store.save()
 
     keyboard = build_keyboard(cfg.poll_options, message.message_id)
     await bot.edit_message_text(
         initial_text,
-        chat_id=cfg.chat_id,
+        chat_id=target_chat,
         message_id=message.message_id,
         reply_markup=keyboard,
     )
@@ -187,6 +190,45 @@ def make_send_poll(cfg: Config, store: VoteStore) -> Handler:
             )
 
     return send_poll
+
+
+def make_test_poll(cfg: Config, store: VoteStore) -> Handler:
+    """Factory for the ``/test`` handler.
+
+    Sends the same voting message to the private chat where the command was
+    issued (the bot's DM), never to the configured channel.
+    """
+
+    async def test_poll(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        user = update.effective_user
+        chat = update.effective_chat
+        if cfg.owner_ids and (not user or user.id not in cfg.owner_ids):
+            await update.message.reply_text("❌ You are not authorized to use this bot.")
+            return
+        if not chat or chat.type != "private":
+            await update.message.reply_text(
+                "Send /test in a private chat with the bot (not in a group or channel)."
+            )
+            return
+
+        logger.info(
+            "Test poll requested by user=%s (id=%s) in chat=%s",
+            user.full_name if user else "Unknown",
+            user.id if user else 0,
+            chat.id,
+        )
+        try:
+            await post_poll(cfg, store, context.bot, chat_id=chat.id)
+            await update.message.reply_text(
+                "✅ Test poll sent here (not to the channel)."
+            )
+        except Exception as exc:  # noqa: BLE001 - log details, reply generically
+            logger.error("Test poll failed: %s", exc, exc_info=True)
+            await update.message.reply_text(
+                "❌ Failed to send test poll. Please check the bot logs."
+            )
+
+    return test_poll
 
 
 def make_handle_vote(cfg: Config, store: VoteStore) -> Handler:

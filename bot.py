@@ -34,7 +34,7 @@ from telegram import Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler
 
 from config import WEEKDAY_NAMES, ConfigError, load_config
-from handlers import make_handle_vote, make_send_poll, make_start
+from handlers import make_handle_vote, make_send_poll, make_start, make_test_poll
 from health import serve_in_background
 from scheduler import AutoPoller, CHECK_INTERVAL_SECONDS
 from storage import PollState, VoteStore
@@ -83,6 +83,7 @@ def main() -> None:
     app = Application.builder().token(cfg.bot_token).build()
     app.add_handler(CommandHandler("start", make_start(cfg)))
     app.add_handler(CommandHandler("sendpoll", make_send_poll(cfg, store)))
+    app.add_handler(CommandHandler("test", make_test_poll(cfg, store)))
     app.add_handler(
         CallbackQueryHandler(make_handle_vote(cfg, store), pattern=r"^vote_")
     )

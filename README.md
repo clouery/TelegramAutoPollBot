@@ -9,6 +9,7 @@ Built with [`python-telegram-bot`](https://github.com/python-telegram-bot/python
 ## Features
 
 - **`/sendpoll`** — DM the bot privately → posts a voting message with inline buttons to your channel (no commands visible to channel users)
+- **`/test`** — DM the bot privately → sends the same voting message to your own chat with the bot (preview without posting to the channel)
 - **Weekly auto-send** — Set `POLL_TIME=HH:MM` to post automatically on `POLL_DAY`; catches up after restarts/cold starts within 6 hours
 - **Live tally** — The message updates in real time with names of who voted as people tap buttons
 - **`{date}` placeholder** — Auto-replaces with the next occurrence of `POLL_DAY` (default: Tuesday)
@@ -28,7 +29,7 @@ Flat modules; `python bot.py` is the single entry point.
 | `storage.py` | `VoteStore`: atomic load/save/mutate; preserves the existing on-disk JSON schema; `PollState`: last auto-sent date |
 | `scheduler.py` | `AutoPoller`: minute-check job that sends the poll when due (once per scheduled day, with catch-up grace) |
 | `health.py` | `ThreadingHTTPServer` health endpoint (`GET`/`HEAD`/`OPTIONS`) |
-| `handlers.py` | PTB handlers (`/start`, `/sendpoll`, vote callback) plus shared `post_poll`, with injected `Config` + `VoteStore` |
+| `handlers.py` | PTB handlers (`/start`, `/sendpoll`, `/test`, vote callback) plus shared `post_poll`, with injected `Config` + `VoteStore` |
 
 ## Getting Started
 
@@ -96,6 +97,7 @@ Then:
 
 1. DM the bot on Telegram and send `/start` (first time only)
 2. DM `/sendpoll` → the voting message appears in your channel
+3. DM `/test` → the voting message appears in your own chat with the bot instead (preview)
 
 Users tap the buttons on the message to vote. The message updates live showing names.
 
