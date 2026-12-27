@@ -12,7 +12,7 @@ Built with [`python-telegram-bot`](https://github.com/python-telegram-bot/python
 - **`/test`** — DM the bot privately → sends the same voting message to your own chat with the bot (preview without posting to the channel)
 - **Weekly auto-send** — Set `POLL_TIME=HH:MM` to post automatically on `POLL_DAY`; catches up after restarts/cold starts within 6 hours
 - **Live tally** — The message updates in real time with names of who voted as people tap buttons
-- **`{date}` placeholder** — Auto-replaces with the next occurrence of `POLL_DAY` (default: Tuesday)
+- **`{date}` placeholder** — Auto-replaces with the next occurrence of `TRAINING_DAY` (defaults to `POLL_DAY`)
 - **Non-anonymous** — Everyone can see who voted for what (like CountMeInBot)
 - **Health server** — Hardened HTTP server (`GET`/`HEAD`/`OPTIONS`) for platforms that require an open port (Render, Railway, etc.)
 - **Minimal dependencies** — Only `python-telegram-bot` and `python-dotenv`
@@ -66,7 +66,8 @@ cp .env.example .env
 | `POLL_OPTIONS` | Comma-separated options (2–10, each ≤100 chars), each becomes a button | `Python, TypeScript, Rust, Go` |
 | `POLL_TIMEZONE` | IANA timezone | `Asia/Singapore` |
 | `POLL_DATE_FORMAT` | strftime format for `{date}` | `%Y-%m-%d` |
-| `POLL_DAY` | Target weekday for `{date}`: `0`=Sun .. `6`=Sat | `2` (Tuesday) |
+| `POLL_DAY` | Weekday the poll is auto-sent: `0`=Sun .. `6`=Sat | `2` (Tuesday) |
+| `TRAINING_DAY` | Weekday training is on, used for `{date}`: `0`=Sun .. `6`=Sat (defaults to `POLL_DAY`) | `POLL_DAY` |
 | `POLL_TIME` | Local `HH:MM` (24h) to auto-send on `POLL_DAY`; empty = manual only | *(empty)* |
 | `TEMPLATE_MESSAGE` | Optional announcement message sent before the vote | *(empty)* |
 | `TEMPLATE_PARSE_MODE` | Parse mode for template (`HTML` / `MarkdownV2`) | *(empty)* |
@@ -148,7 +149,8 @@ POLL_QUESTION=Training on {date}?
 POLL_OPTIONS=Coming, Not Coming
 POLL_TIMEZONE=Asia/Singapore
 POLL_DATE_FORMAT=%A, %B %d
-POLL_DAY=2
+POLL_DAY=0
+TRAINING_DAY=2
 TEMPLATE_MESSAGE=Hey everyone!\n\nTraining is this Tuesday as usual!
 ```
 

@@ -31,14 +31,14 @@ def next_weekday(from_date: date, target_day: int, *, include_today: bool = Fals
 
 
 def _target_date(
-    now: datetime, tz: ZoneInfo, poll_day: int, *, include_today: bool = False
+    now: datetime, tz: ZoneInfo, target_day: int, *, include_today: bool = False
 ) -> date:
-    """Normalise ``now`` to ``tz`` and resolve the target date for ``poll_day``."""
+    """Normalise ``now`` to ``tz`` and resolve the target date for ``target_day``."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=tz)
     else:
         now = now.astimezone(tz)
-    return next_weekday(now, poll_day, include_today=include_today)
+    return next_weekday(now, target_day, include_today=include_today)
 
 
 def format_question(
@@ -46,16 +46,16 @@ def format_question(
     now: datetime,
     tz: ZoneInfo,
     date_format: str,
-    poll_day: int,
+    target_day: int,
     *,
     include_today: bool = False,
 ) -> str:
-    """Replace ``{date}`` in *question* with the target date for ``poll_day``.
+    """Replace ``{date}`` in *question* with the next date for ``target_day``.
 
-    When *include_today* is True and ``now`` already falls on ``poll_day``,
-    today's date is used (needed for automatic sends on the poll day).
+    When *include_today* is True and ``now`` already falls on ``target_day``,
+    today's date is used (needed for automatic sends on the training day).
     """
-    target = _target_date(now, tz, poll_day, include_today=include_today)
+    target = _target_date(now, tz, target_day, include_today=include_today)
     return question.replace("{date}", target.strftime(date_format))
 
 
@@ -64,14 +64,14 @@ def format_template(
     now: datetime,
     tz: ZoneInfo,
     date_format: str,
-    poll_day: int,
+    target_day: int,
     *,
     include_today: bool = False,
 ) -> str | None:
     """Replace ``{date}`` in *template*, or return ``None`` when unset/empty."""
     if not template:
         return None
-    target = _target_date(now, tz, poll_day, include_today=include_today)
+    target = _target_date(now, tz, target_day, include_today=include_today)
     return template.replace("{date}", target.strftime(date_format))
 
 

@@ -53,6 +53,7 @@ class Config:
     template_parse_mode: str | None
     owner_ids: frozenset[int]
     poll_day: int
+    training_day: int
     poll_time: time | None
     vote_store_file: Path
     poll_state_file: Path
@@ -153,6 +154,13 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
             f"POLL_DAY must be between 0 (Sunday) and 6 (Saturday), got {poll_day}."
         )
 
+    training_day_raw = (env.get("TRAINING_DAY") or str(poll_day)).strip()
+    training_day = _parse_int(training_day_raw, label="TRAINING_DAY")
+    if not 0 <= training_day <= 6:
+        raise ConfigError(
+            f"TRAINING_DAY must be between 0 (Sunday) and 6 (Saturday), got {training_day}."
+        )
+
     poll_time_raw = (env.get("POLL_TIME") or "").strip()
     poll_time: time | None = None
     if poll_time_raw:
@@ -184,6 +192,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         template_parse_mode=template_parse_mode,
         owner_ids=frozenset(owner_ids),
         poll_day=poll_day,
+        training_day=training_day,
         poll_time=poll_time,
         vote_store_file=vote_store_file,
         poll_state_file=poll_state_file,

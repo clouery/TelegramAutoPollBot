@@ -35,7 +35,7 @@ def make_start(cfg: Config) -> Handler:
     async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         now = datetime.now(cfg.timezone)
         example_question = format_question(
-            cfg.poll_question, now, cfg.timezone, cfg.date_format, cfg.poll_day
+            cfg.poll_question, now, cfg.timezone, cfg.date_format, cfg.training_day
         )
         await update.message.reply_text(
             f"🤖 Poll Bot is running!\n\n"
@@ -102,7 +102,7 @@ async def post_poll(
         now,
         cfg.timezone,
         cfg.date_format,
-        cfg.poll_day,
+        cfg.training_day,
         include_today=include_today,
     )
     template = format_template(
@@ -110,7 +110,7 @@ async def post_poll(
         now,
         cfg.timezone,
         cfg.date_format,
-        cfg.poll_day,
+        cfg.training_day,
         include_today=include_today,
     )
     if template:
@@ -284,7 +284,7 @@ def make_handle_vote(cfg: Config, store: VoteStore) -> Handler:
         if question is None:
             now = datetime.now(cfg.timezone)
             question = format_question(
-                cfg.poll_question, now, cfg.timezone, cfg.date_format, cfg.poll_day
+                cfg.poll_question, now, cfg.timezone, cfg.date_format, cfg.training_day
             )
 
         new_text = build_vote_text(

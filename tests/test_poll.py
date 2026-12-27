@@ -57,6 +57,19 @@ def test_format_question_poll_day_changes_target():
     assert format_question("{date}", now, UTC, "%Y-%m-%d", 2) == "2024-01-02"  # Tue
 
 
+def test_format_question_sunday_poll_resolves_tuesday_training():
+    sunday = datetime(2026, 1, 4, 12, 0, tzinfo=UTC)  # Sunday
+    # Auto-send on Sunday should resolve the upcoming Tuesday, not Sunday.
+    assert (
+        format_question("{date}", sunday, UTC, "%Y-%m-%d", 2, include_today=True)
+        == "2026-01-06"
+    )
+    assert (
+        format_template("Hi {date}", sunday, UTC, "%Y-%m-%d", 2, include_today=True)
+        == "Hi 2026-01-06"
+    )
+
+
 def test_format_template_none_when_unset():
     now = datetime(2024, 1, 1, 12, 0, tzinfo=UTC)
     assert format_template(None, now, UTC, "%Y-%m-%d", 2) is None

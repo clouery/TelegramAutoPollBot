@@ -11,7 +11,8 @@ Configuration via environment variables (see .env.example):
   POLL_OPTIONS       — Comma-separated list of options (2-10, each max 100 chars)
   POLL_TIMEZONE      — IANA timezone (default: Asia/Singapore)
   POLL_DATE_FORMAT   — strftime format for {date} in question (default: %Y-%m-%d)
-  POLL_DAY           — Target weekday (0=Sun..6=Sat, default 2=Tuesday)
+  POLL_DAY           — Weekday to auto-send the poll (0=Sun..6=Sat, default 2=Tuesday)
+  TRAINING_DAY       — Weekday training is on, used for {date} (default: POLL_DAY)
   POLL_TIME          — Auto-send time HH:MM (empty/unset = manual only)
   BOT_OWNER_IDS      — Comma-separated user IDs allowed to use /sendpoll (empty = anyone)
   LOG_LEVEL          — Logging level (default: INFO)
@@ -67,9 +68,11 @@ def main() -> None:
         raise SystemExit(2)
 
     logger.info(
-        "Target weekday: %s (POLL_DAY=%d)",
+        "Poll weekday: %s (POLL_DAY=%d); training weekday: %s (TRAINING_DAY=%d)",
         WEEKDAY_NAMES[cfg.poll_day],
         cfg.poll_day,
+        WEEKDAY_NAMES[cfg.training_day],
+        cfg.training_day,
     )
 
     store = VoteStore(cfg.vote_store_file)

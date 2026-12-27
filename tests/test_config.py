@@ -22,6 +22,7 @@ def test_minimal_config_defaults():
     assert cfg.template_parse_mode is None
     assert cfg.owner_ids == frozenset()
     assert cfg.poll_day == 2  # Tuesday
+    assert cfg.training_day == 2  # defaults to POLL_DAY
     assert cfg.poll_time is None  # manual only by default
     assert cfg.vote_store_file.name == "vote_store.json"
     assert cfg.poll_state_file.name == "poll_state.json"
@@ -85,6 +86,29 @@ def test_poll_day_non_numeric_raises():
 def test_poll_day_bounds_accepted():
     assert load_config({**BASE, "POLL_DAY": "0"}).poll_day == 0
     assert load_config({**BASE, "POLL_DAY": "6"}).poll_day == 6
+
+
+def test_training_day_defaults_to_poll_day():
+    assert load_config({**BASE, "POLL_DAY": "0"}).training_day == 0
+    assert load_config({**BASE, "POLL_DAY": "4"}).training_day == 4
+
+
+def test_training_day_parsed_independently():
+    cfg = load_config({**BASE, "POLL_DAY": "0", "TRAINING_DAY": "2"})
+    assert cfg.poll_day == 0  # poll sent Sunday
+    assert cfg.training_day == 2  # training on Tuesday
+
+
+def test_training_day_out_of_range_raises():
+    with pytest.raises(ConfigError, match="TRAINING_DAY"):
+        load_config({**BASE, "TRAINING_DAY": "7"})
+    with pytest.raises(ConfigError, match="TRAINING_DAY"):
+        load_config({**BASE, "TRAINING_DAY": "-1"})
+
+
+def test_training_day_non_numeric_raises():
+    with pytest.raises(ConfigError, match="TRAINING_DAY"):
+        load_config({**BASE, "TRAINING_DAY": "tuesday"})
 
 
 def test_template_unescapes_newlines_and_parse_mode():
